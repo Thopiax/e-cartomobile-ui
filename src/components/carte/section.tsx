@@ -19,7 +19,10 @@ import Image from "next/image"
 import { useResponsive } from "@/lib/utils"
 import ReactLoading from "react-loading"
 import { ScoreSelector } from "./scoreSelector"
-import Carte from "./map"
+import Carte, { Focus } from "./map"
+import { Search } from "./search"
+import { boundsOf } from "@/lib/bounds"
+import { Place } from "@/lib/search"
 import { buildScoreRecord } from "@/lib/prisma"
 import REGIONS from "./regions.json"
 import {
@@ -73,6 +76,8 @@ export const CarteSection: React.FC<CarteSectionProps> = ({ dataDate }) => {
     CommuneGeoFeature["properties"] | undefined
   >(undefined)
 
+  const [focus, setFocus] = useState<Focus>()
+
   const isSettled = (type: ScoreType) =>
     !!scores[type] || failed.scores.includes(type)
   const regionsPending = regions.length + failed.regions.length < REGIONS.length
@@ -104,6 +109,15 @@ export const CarteSection: React.FC<CarteSectionProps> = ({ dataDate }) => {
       }
     },
     [isMobile, setSidebarOpen]
+  )
+
+  const handleSelectPlace = useCallback(
+    ({ kind, features }: Place) => {
+      setFocus({ bounds: boundsOf(features), id: Date.now() })
+
+      if (kind === "commune") handleSelectCommune(features[0].properties)
+    },
+    [handleSelectCommune]
   )
 
   useEffect(() => {
@@ -220,12 +234,22 @@ export const CarteSection: React.FC<CarteSectionProps> = ({ dataDate }) => {
         <ScoreSelector setScoreType={setScoreType} scoreType={scoreType} />
       </div>
 
+      {/* below the header and its selector on small screens */}
+      <div className="absolute left-3 right-3 top-[4.5rem] z-50 sm:max-w-sm lg:left-[25rem] lg:right-auto lg:top-4 lg:w-72">
+        <Search
+          regions={regions}
+          isLoadingRegions={regionsPending}
+          onSelect={handleSelectPlace}
+        />
+      </div>
+
       <main>
         <Carte
           scores={scores[scoreType]}
           regions={regions}
           selectCommune={handleSelectCommune}
           selectedCommune={selectedCommune}
+          focus={focus}
         />
       </main>
 

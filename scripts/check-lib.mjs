@@ -5,6 +5,8 @@ import {
   freshnessLabel,
   parseCommitDate,
 } from "../src/lib/freshness.ts"
+import { boundsOf } from "../src/lib/bounds.ts"
+import { indexRegion, normalize, searchPlaces } from "../src/lib/search.ts"
 
 const commit = (date) => [{ commit: { committer: { date } } }]
 const now = Date.parse("2026-12-23T12:00:00Z")
@@ -50,3 +52,52 @@ assert.equal(
 assert.equal(freshnessLabel({ local: "bundled" }), fallback)
 
 console.log("lib: ok")
+
+const commune = (com_code, com_name, dep_code, dep_name, coordinates) => ({
+  type: "Feature",
+  properties: { com_code, com_name, dep_code, dep_name },
+  geometry: { type: "Polygon", coordinates },
+})
+
+const saone = [
+  commune("71268", "Lugny-lès-Charolles", "71", "Saône-et-Loire", [
+    [
+      [4.1, 46.4],
+      [4.3, 46.5],
+    ],
+  ]),
+  commune("71106", "Charolles", "71", "Saône-et-Loire", [
+    [
+      [4.2, 46.3],
+      [4.4, 46.45],
+    ],
+  ]),
+]
+const others = [
+  commune("94037", "L'Haÿ-les-Roses", "94", "Val-de-Marne", []),
+  commune("76255", "Eu", "76", "Seine-Maritime", []),
+  commune("27229", "Évreux", "27", "Eure", []),
+  commune("28085", "Chartres", "28", "Eure-et-Loir", []),
+  commune("55545", "Verdun", "55", "Meuse", []),
+]
+const index = [indexRegion(saone), indexRegion(others)]
+const names = (query, limit) =>
+  searchPlaces(index, query, limit).map(({ name }) => name)
+
+assert.equal(normalize(" L’Haÿ-les-Rosés "), "l hay les roses")
+assert.deepEqual(names("71"), ["Saône-et-Loire"])
+assert.deepEqual(names("saone et loire"), ["Saône-et-Loire"])
+assert.deepEqual(names("lugny les charolles"), ["Lugny-lès-Charolles"])
+assert.deepEqual(names("lhay les roses"), ["L'Haÿ-les-Roses"])
+assert.deepEqual(names("charolles"), ["Charolles", "Lugny-lès-Charolles"])
+// departments first, without the mid-word ones (Meuse) crowding out communes
+assert.deepEqual(names("eu"), ["Eure", "Eure-et-Loir", "Eu", "Évreux"])
+assert.equal(names("e", 2).length, 2)
+assert.deepEqual(names(" -' "), [])
+
+assert.deepEqual(boundsOf(saone), [
+  [4.1, 46.3],
+  [4.4, 46.5],
+])
+
+console.log("search and bounds: ok")
