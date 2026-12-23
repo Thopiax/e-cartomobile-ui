@@ -15,7 +15,6 @@ export async function loadCSVData<T>(
 
   const csvStream = csvParser
     .parseStream(readableStream, { renameHeaders: !isNil(headers), headers })
-    .on("error", (error: any) => console.error(error))
     .on("data", (row: any) => {
       const data = {} as any
       for (const key in row) {
@@ -28,7 +27,8 @@ export async function loadCSVData<T>(
       csvData.push(data)
     })
 
-  await new Promise((resolve) => {
+  await new Promise((resolve, reject) => {
+    csvStream.on("error", reject)
     csvStream.on("end", () => {
       resolve(() => {
         console.log(`CSV file successfully processed and parsed into JSON`)

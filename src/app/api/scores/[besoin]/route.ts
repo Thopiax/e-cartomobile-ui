@@ -2,44 +2,49 @@ import { Besoin, ScoreType } from "@/lib/types"
 import { NextResponse } from "next/server"
 import loadCSVData from "@/lib/csv"
 import serverPath from "@/lib/path"
+import { parseScores } from "@/lib/scores"
+
+const UPSTREAM =
+  "https://raw.githubusercontent.com/dataforgoodfr/batch11_e_cartomobile/main/e_cartomobile/content"
+
+// Literal paths so that Next's file tracing ships the CSVs with the function
+const BUNDLED: Record<ScoreType, string> = {
+  local: "/static/data/df_besoin_local.csv",
+  reseau: "/static/data/df_besoin_reseau.csv",
+  tourisme: "/static/data/df_besoin_tourisme.csv",
+  cumul: "/static/data/df_besoin_cumul.csv",
+}
+
+async function fetchUpstream(besoin: ScoreType) {
+  const response = await fetch(`${UPSTREAM}/df_besoin_${besoin}.csv`, {
+    next: { revalidate: 86400 },
+    signal: AbortSignal.timeout(5000),
+  })
+
+  if (!response.ok) throw new Error(`HTTP ${response.status}`)
+
+  return parseScores(await response.text(), besoin)
+}
 
 export async function GET(
   request: Request,
   { params: { besoin } }: { params: { besoin: ScoreType } }
 ) {
+  // hasOwnProperty, so that "toString" and friends are unknown too
+  if (!Object.prototype.hasOwnProperty.call(BUNDLED, besoin)) {
+    return NextResponse.json([])
+  }
+
   try {
-    let besoins: Besoin[] = []
+    return NextResponse.json(await fetchUpstream(besoin))
+  } catch (error) {
+    console.error(`Upstream ${besoin} scores unavailable, using bundled`, error)
+  }
 
-    switch (besoin) {
-      case "local":
-        besoins = await loadCSVData<Besoin>(
-          serverPath("/static/data/df_besoin_local.csv")
-        )
-        break
-
-      case "reseau":
-        besoins = await loadCSVData<Besoin>(
-          serverPath("/static/data/df_besoin_reseau.csv")
-        )
-        break
-
-      case "tourisme":
-        besoins = await loadCSVData<Besoin>(
-          serverPath("/static/data/df_besoin_tourisme.csv")
-        )
-        break
-
-      case "cumul":
-        besoins = await loadCSVData<Besoin>(
-          serverPath("/static/data/df_besoin_cumul.csv")
-        )
-        break
-
-      default:
-        break
-    }
-
-    return NextResponse.json(besoins as Besoin[])
+  try {
+    return NextResponse.json(
+      await loadCSVData<Besoin>(serverPath(BUNDLED[besoin]))
+    )
   } catch (error) {
     console.error(error)
     return NextResponse.error()
