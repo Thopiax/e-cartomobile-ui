@@ -13,6 +13,7 @@ export interface SidebarProps {
   selectCommune?: (commune: CommuneGeoProps | undefined) => void
   selectedCommune?: CommuneGeoProps
   freshness?: string
+  failedScores?: ScoreType[]
 }
 
 export const ChiffresGlobauxView = () => {
@@ -120,10 +121,16 @@ export const CommuneScore = ({
 export const CommuneSidebarView = ({
   commune,
   scores,
+  failedScores = [],
 }: {
   commune: CommuneGeoProps
   scores: SidebarProps["scores"]
+  failedScores?: ScoreType[]
 }) => {
+  // a failed score shows "-" rather than a spinner that never stops
+  const isAvailable = (type: ScoreType) =>
+    !!scores[type] || failedScores.includes(type)
+
   const besoinLocal = scores.local?.[commune.com_code]
   const besoinReseau = scores.reseau?.[commune.com_code]
   const besoinTourisme = scores.tourisme?.[commune.com_code]
@@ -139,7 +146,7 @@ export const CommuneSidebarView = ({
       <Divider />
       <CommuneScore
         score={besoinCumul}
-        isAvailable={!!scores.cumul}
+        isAvailable={isAvailable("cumul")}
         label="Besoin Cumulé"
         text={"Un score global pour la commune basé sur les 3 scores suivants"}
       />
@@ -147,7 +154,7 @@ export const CommuneSidebarView = ({
       <Divider />
       <CommuneScore
         score={besoinLocal}
-        isAvailable={!!scores.local}
+        isAvailable={isAvailable("local")}
         label="Besoin Local"
         text={"A destination des habitants de la commune"}
       />
@@ -155,7 +162,7 @@ export const CommuneSidebarView = ({
       <Divider />
       <CommuneScore
         score={besoinReseau}
-        isAvailable={!!scores.reseau}
+        isAvailable={isAvailable("reseau")}
         label="Besoin Reseau"
         text={"A destination des gens qui passent par la commune"}
       />
@@ -163,7 +170,7 @@ export const CommuneSidebarView = ({
       <Divider />
       <CommuneScore
         score={besoinTourisme}
-        isAvailable={!!scores.tourisme}
+        isAvailable={isAvailable("tourisme")}
         label="Besoin Tourisme"
         text={"A destination des touristes"}
       />
@@ -186,6 +193,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   scores,
   selectedCommune,
   freshness,
+  failedScores,
 }) => {
   return (
     <div className="flex h-full w-full flex-col items-center gap-2 overflow-y-scroll p-2">
@@ -200,7 +208,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
         className="mb-4"
       />
       {!isNil(selectedCommune) ? (
-        <CommuneSidebarView scores={scores} commune={selectedCommune} />
+        <CommuneSidebarView
+          scores={scores}
+          commune={selectedCommune}
+          failedScores={failedScores}
+        />
       ) : (
         <SelectCommunePlaceholder />
       )}
