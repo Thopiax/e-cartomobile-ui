@@ -6,8 +6,7 @@ import DeckGL from "@deck.gl/react"
 import { GeoJsonLayer } from "@deck.gl/layers"
 import { FlyToInterpolator, WebMercatorViewport } from "@deck.gl/core"
 
-import MapGl, { NavigationControl } from "react-map-gl"
-import maplibregl from "maplibre-gl"
+import MapGl, { NavigationControl } from "react-map-gl/maplibre"
 
 import "maplibre-gl/dist/maplibre-gl.css"
 import {
@@ -134,15 +133,18 @@ export default function Carte({
 
   return (
     <>
+      {/* explicit size: React 19 ignores the defaultProps that DeckGL sets */}
       <DeckGL
+        width="100%"
+        height="100%"
         initialViewState={initialViewState}
         controller={true}
         layers={layers}
       >
         <MapGl
-          mapLib={maplibregl}
           style={{ width: "100%", height: "100%" }}
           mapStyle="https://basemaps.cartocdn.com/gl/positron-gl-style/style.json"
+          attributionControl={{}} // not MapLibre 5's default compact pill
         >
           <NavigationControl showCompass position="bottom-right" />
         </MapGl>

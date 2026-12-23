@@ -27,15 +27,20 @@ async function fetchUpstream(besoin: ScoreType) {
   return parseScores(await response.text(), besoin)
 }
 
+// hasOwnProperty, so that "toString" and friends are unknown too
+const isScoreType = (besoin: string): besoin is ScoreType =>
+  Object.prototype.hasOwnProperty.call(BUNDLED, besoin)
+
 const respond = (scores: Besoin[], source: ScoreSource) =>
   NextResponse.json(scores, { headers: { [SOURCE_HEADER]: source } })
 
 export async function GET(
   request: Request,
-  { params: { besoin } }: { params: { besoin: ScoreType } }
+  { params }: { params: Promise<{ besoin: string }> }
 ) {
-  // hasOwnProperty, so that "toString" and friends are unknown too
-  if (!Object.prototype.hasOwnProperty.call(BUNDLED, besoin)) {
+  const { besoin } = await params
+
+  if (!isScoreType(besoin)) {
     return NextResponse.json([])
   }
 
