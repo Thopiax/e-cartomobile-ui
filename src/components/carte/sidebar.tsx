@@ -6,12 +6,17 @@ import { isNil } from "lodash"
 import { CommuneGeoProps, ScoreRecord, ScoreType } from "@/lib/types"
 import { Card, Divider, Text, Metric, Subtitle, Title } from "@tremor/react"
 import { getScoreClassname } from "@/lib/colors"
+import { Weights } from "@/lib/weights"
+import { describeWeights } from "./weights"
 import ReactLoading from "react-loading"
 
 export interface SidebarProps {
   scores: Partial<Record<ScoreType, ScoreRecord>>
   selectCommune?: (commune: CommuneGeoProps | undefined) => void
   selectedCommune?: CommuneGeoProps
+  freshness?: string
+  failedScores?: ScoreType[]
+  customWeights?: Weights
 }
 
 export const ChiffresGlobauxView = () => {
@@ -119,10 +124,18 @@ export const CommuneScore = ({
 export const CommuneSidebarView = ({
   commune,
   scores,
+  failedScores = [],
+  customWeights,
 }: {
   commune: CommuneGeoProps
   scores: SidebarProps["scores"]
+  failedScores?: ScoreType[]
+  customWeights?: Weights
 }) => {
+  // a failed score shows "-" rather than a spinner that never stops
+  const isAvailable = (type: ScoreType) =>
+    !!scores[type] || failedScores.includes(type)
+
   const besoinLocal = scores.local?.[commune.com_code]
   const besoinReseau = scores.reseau?.[commune.com_code]
   const besoinTourisme = scores.tourisme?.[commune.com_code]
@@ -138,15 +151,20 @@ export const CommuneSidebarView = ({
       <Divider />
       <CommuneScore
         score={besoinCumul}
-        isAvailable={!!scores.cumul}
+        isAvailable={isAvailable("cumul")}
         label="Besoin Cumulé"
         text={"Un score global pour la commune basé sur les 3 scores suivants"}
       />
+      {customWeights && (
+        <Text className="text-xs font-semibold text-tremor-brand-emphasis">
+          Pondération personnalisée : {describeWeights(customWeights)}
+        </Text>
+      )}
 
       <Divider />
       <CommuneScore
         score={besoinLocal}
-        isAvailable={!!scores.local}
+        isAvailable={isAvailable("local")}
         label="Besoin Local"
         text={"A destination des habitants de la commune"}
       />
@@ -154,7 +172,7 @@ export const CommuneSidebarView = ({
       <Divider />
       <CommuneScore
         score={besoinReseau}
-        isAvailable={!!scores.reseau}
+        isAvailable={isAvailable("reseau")}
         label="Besoin Reseau"
         text={"A destination des gens qui passent par la commune"}
       />
@@ -162,7 +180,7 @@ export const CommuneSidebarView = ({
       <Divider />
       <CommuneScore
         score={besoinTourisme}
-        isAvailable={!!scores.tourisme}
+        isAvailable={isAvailable("tourisme")}
         label="Besoin Tourisme"
         text={"A destination des touristes"}
       />
@@ -184,6 +202,9 @@ export const SelectCommunePlaceholder = () => {
 export const Sidebar: React.FC<SidebarProps> = ({
   scores,
   selectedCommune,
+  freshness,
+  failedScores,
+  customWeights,
 }) => {
   return (
     <div className="flex h-full w-full flex-col items-center gap-2 overflow-y-scroll p-2">
@@ -198,10 +219,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
         className="mb-4"
       />
       {!isNil(selectedCommune) ? (
-        <CommuneSidebarView scores={scores} commune={selectedCommune} />
+        <CommuneSidebarView
+          scores={scores}
+          commune={selectedCommune}
+          failedScores={failedScores}
+          customWeights={customWeights}
+        />
       ) : (
         <SelectCommunePlaceholder />
       )}
+
+      {freshness && <Text className="w-full px-1 text-xs">{freshness}</Text>}
 
       <Divider />
       <Divider />

@@ -4,6 +4,7 @@ import { useCallback, useMemo } from "react"
 
 import DeckGL from "@deck.gl/react"
 import { GeoJsonLayer } from "@deck.gl/layers"
+import { FlyToInterpolator, WebMercatorViewport } from "@deck.gl/core"
 
 import MapGl, { NavigationControl } from "react-map-gl/maplibre"
 
@@ -15,6 +16,7 @@ import {
   ScoreRecord,
 } from "@/lib/types"
 import { getScoreColor } from "@/lib/colors"
+import type { Bounds } from "@/lib/bounds"
 
 // view state starts with all of France centered
 const INITIAL_VIEW_STATE = {
@@ -25,14 +27,67 @@ const INITIAL_VIEW_STATE = {
   pitch: 0,
 }
 
+// a search result to fly to; `id` changes each time, even for the same place
+export type Focus = { bounds: Bounds; id: number }
+
+// fits the bounds in the part of the window left free by the sidebar (384px
+// from the lg breakpoint) and by the controls at the top
+const viewStateFor = ({ bounds, id }: Focus) => {
+  const { innerWidth: width, innerHeight: height } = window
+  const isWide = width >= 1024
+
+  const viewport = new WebMercatorViewport({
+    width,
+    height,
+  }).fitBounds(bounds, {
+    padding: {
+      top: isWide ? 80 : 140,
+      bottom: 80,
+      left: isWide ? 424 : 40,
+      right: 40,
+    },
+    maxZoom: 11,
+  })
+  // the deck.gl typings in use do not know what fitBounds returns
+  const { longitude, latitude, zoom } = viewport as unknown as {
+    longitude: number
+    latitude: number
+    zoom: number
+  }
+
+  const isStill = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+
+  return {
+    ...INITIAL_VIEW_STATE,
+    longitude,
+    latitude,
+    zoom,
+    id,
+    transitionDuration: isStill ? 0 : 1000,
+    transitionInterpolator: new FlyToInterpolator(),
+  }
+}
+
 interface CarteProps {
+  focus?: Focus
   scores?: ScoreRecord
   regions: CommuneRegion[]
   selectedCommune?: CommuneGeoProps | undefined
   selectCommune: (commune: CommuneGeoProps) => void
 }
 
-export default function Carte({ scores, regions, selectCommune }: CarteProps) {
+export default function Carte({
+  scores,
+  regions,
+  selectCommune,
+  focus,
+}: CarteProps) {
+  // deck.gl only moves when this changes: panning and zooming stay free
+  const initialViewState = useMemo(
+    () => (focus ? viewStateFor(focus) : INITIAL_VIEW_STATE),
+    [focus]
+  )
+
   // const [layers, setLayers] = useState<any[]>([])
 
   const handleClick = useCallback(
@@ -82,7 +137,7 @@ export default function Carte({ scores, regions, selectCommune }: CarteProps) {
       <DeckGL
         width="100%"
         height="100%"
-        initialViewState={INITIAL_VIEW_STATE}
+        initialViewState={initialViewState}
         controller={true}
         layers={layers}
       >
