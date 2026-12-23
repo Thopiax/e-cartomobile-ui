@@ -1,6 +1,7 @@
 import { Besoin, ScoreType } from "@/lib/types"
 import { NextResponse } from "next/server"
 import loadCSVData from "@/lib/csv"
+import { SOURCE_HEADER, ScoreSource } from "@/lib/freshness"
 import serverPath from "@/lib/path"
 import { parseScores } from "@/lib/scores"
 
@@ -26,6 +27,9 @@ async function fetchUpstream(besoin: ScoreType) {
   return parseScores(await response.text(), besoin)
 }
 
+const respond = (scores: Besoin[], source: ScoreSource) =>
+  NextResponse.json(scores, { headers: { [SOURCE_HEADER]: source } })
+
 export async function GET(
   request: Request,
   { params: { besoin } }: { params: { besoin: ScoreType } }
@@ -36,14 +40,15 @@ export async function GET(
   }
 
   try {
-    return NextResponse.json(await fetchUpstream(besoin))
+    return respond(await fetchUpstream(besoin), "upstream")
   } catch (error) {
     console.error(`Upstream ${besoin} scores unavailable, using bundled`, error)
   }
 
   try {
-    return NextResponse.json(
-      await loadCSVData<Besoin>(serverPath(BUNDLED[besoin]))
+    return respond(
+      await loadCSVData<Besoin>(serverPath(BUNDLED[besoin])),
+      "bundled"
     )
   } catch (error) {
     console.error(error)
