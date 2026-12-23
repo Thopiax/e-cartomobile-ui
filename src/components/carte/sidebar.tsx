@@ -6,6 +6,8 @@ import { isNil } from "lodash"
 import { CommuneGeoProps, ScoreRecord, ScoreType } from "@/lib/types"
 import { Card, Divider, Text, Metric, Subtitle, Title } from "@tremor/react"
 import { getScoreClassname } from "@/lib/colors"
+import { Weights } from "@/lib/weights"
+import { describeWeights } from "./weights"
 import ReactLoading from "react-loading"
 
 export interface SidebarProps {
@@ -14,6 +16,7 @@ export interface SidebarProps {
   selectedCommune?: CommuneGeoProps
   freshness?: string
   failedScores?: ScoreType[]
+  customWeights?: Weights
 }
 
 export const ChiffresGlobauxView = () => {
@@ -122,10 +125,12 @@ export const CommuneSidebarView = ({
   commune,
   scores,
   failedScores = [],
+  customWeights,
 }: {
   commune: CommuneGeoProps
   scores: SidebarProps["scores"]
   failedScores?: ScoreType[]
+  customWeights?: Weights
 }) => {
   // a failed score shows "-" rather than a spinner that never stops
   const isAvailable = (type: ScoreType) =>
@@ -150,6 +155,11 @@ export const CommuneSidebarView = ({
         label="Besoin Cumulé"
         text={"Un score global pour la commune basé sur les 3 scores suivants"}
       />
+      {customWeights && (
+        <Text className="text-xs font-semibold text-tremor-brand-emphasis">
+          Pondération personnalisée : {describeWeights(customWeights)}
+        </Text>
+      )}
 
       <Divider />
       <CommuneScore
@@ -194,6 +204,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   selectedCommune,
   freshness,
   failedScores,
+  customWeights,
 }) => {
   return (
     <div className="flex h-full w-full flex-col items-center gap-2 overflow-y-scroll p-2">
@@ -212,6 +223,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           scores={scores}
           commune={selectedCommune}
           failedScores={failedScores}
+          customWeights={customWeights}
         />
       ) : (
         <SelectCommunePlaceholder />

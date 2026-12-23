@@ -9,7 +9,13 @@ import {
   ScoreRecord,
   ScoreType,
 } from "@/lib/types"
-import { useCallback, useEffect, useState } from "react"
+import {
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useState,
+} from "react"
 
 import { Dialog } from "primereact/dialog"
 
@@ -21,7 +27,13 @@ import ReactLoading from "react-loading"
 import { ScoreSelector } from "./scoreSelector"
 import Carte, { Focus } from "./map"
 import { Search } from "./search"
+import { WeightsPanel } from "./weights"
 import { boundsOf } from "@/lib/bounds"
+import {
+  DEFAULT_WEIGHTS,
+  isDefaultWeights,
+  weightedScores,
+} from "@/lib/weights"
 import { Place } from "@/lib/search"
 import { buildScoreRecord } from "@/lib/prisma"
 import REGIONS from "./regions.json"
@@ -77,6 +89,23 @@ export const CarteSection: React.FC<CarteSectionProps> = ({ dataDate }) => {
   >(undefined)
 
   const [focus, setFocus] = useState<Focus>()
+
+  // custom weights replace the served "cumul" with one computed here
+  const [weights, setWeights] = useState(DEFAULT_WEIGHTS)
+  // recolouring 35 000 communes must not hold back the slider
+  const appliedWeights = useDeferredValue(weights)
+  const customWeights = isDefaultWeights(appliedWeights)
+    ? undefined
+    : appliedWeights
+  const { local, reseau, tourisme } = scores
+  const combined = useMemo(
+    () =>
+      !isDefaultWeights(appliedWeights) && local && reseau && tourisme
+        ? weightedScores({ local, reseau, tourisme }, appliedWeights)
+        : undefined,
+    [appliedWeights, local, reseau, tourisme]
+  )
+  const shownScores = combined ? { ...scores, cumul: combined } : scores
 
   const isSettled = (type: ScoreType) =>
     !!scores[type] || failed.scores.includes(type)
@@ -187,7 +216,8 @@ export const CarteSection: React.FC<CarteSectionProps> = ({ dataDate }) => {
         <div className="w-full pt-10">
           <Sidebar
             selectedCommune={selectedCommune}
-            scores={scores}
+            scores={shownScores}
+            customWeights={combined && customWeights}
             freshness={freshness}
             failedScores={failed.scores}
           />
@@ -200,7 +230,8 @@ export const CarteSection: React.FC<CarteSectionProps> = ({ dataDate }) => {
         <div className="h-full w-full rounded-none bg-white px-2 py-4 shadow-xl">
           <Sidebar
             selectedCommune={selectedCommune}
-            scores={scores}
+            scores={shownScores}
+            customWeights={combined && customWeights}
             freshness={freshness}
             failedScores={failed.scores}
           />
@@ -234,6 +265,16 @@ export const CarteSection: React.FC<CarteSectionProps> = ({ dataDate }) => {
         <ScoreSelector setScoreType={setScoreType} scoreType={scoreType} />
       </div>
 
+      {scoreType === "cumul" && (
+        <div className="absolute right-3 top-[7.5rem] z-40 lg:right-4 lg:top-16">
+          <WeightsPanel
+            weights={weights}
+            onChange={setWeights}
+            disabled={!local || !reseau || !tourisme}
+          />
+        </div>
+      )}
+
       {/* below the header and its selector on small screens */}
       <div className="absolute left-3 right-3 top-[4.5rem] z-50 sm:max-w-sm lg:left-[25rem] lg:right-auto lg:top-4 lg:w-72">
         <Search
@@ -245,7 +286,7 @@ export const CarteSection: React.FC<CarteSectionProps> = ({ dataDate }) => {
 
       <main>
         <Carte
-          scores={scores[scoreType]}
+          scores={shownScores[scoreType]}
           regions={regions}
           selectCommune={handleSelectCommune}
           selectedCommune={selectedCommune}

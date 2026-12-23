@@ -7,6 +7,13 @@ import {
 } from "../src/lib/freshness.ts"
 import { boundsOf } from "../src/lib/bounds.ts"
 import { indexRegion, normalize, searchPlaces } from "../src/lib/search.ts"
+import {
+  DEFAULT_WEIGHTS,
+  isDefaultWeights,
+  weightedScores,
+} from "../src/lib/weights.ts"
+import { parseScores } from "../src/lib/scores.ts"
+import { readFileSync } from "node:fs"
 
 const commit = (date) => [{ commit: { committer: { date } } }]
 const now = Date.parse("2026-12-23T12:00:00Z")
@@ -101,3 +108,47 @@ assert.deepEqual(boundsOf(saone), [
 ])
 
 console.log("search and bounds: ok")
+
+const scores = {
+  local: { a: 0.2, b: 0.4, c: 0.5 },
+  reseau: { a: 0.4, b: 0.4 },
+  tourisme: { a: 0.9, c: 0.5 },
+}
+const weights = (local, reseau, tourisme) => ({ local, reseau, tourisme })
+
+assert.deepEqual(weightedScores(scores, DEFAULT_WEIGHTS), { a: 0.5 })
+assert.deepEqual(weightedScores(scores, weights(3, 1, 0)), { a: 0.25, b: 0.4 })
+assert.deepEqual(weightedScores(scores, weights(0, 0, 2)), { a: 0.9, c: 0.5 })
+assert.deepEqual(weightedScores(scores, weights(0, 0, 0)), {})
+assert.ok(isDefaultWeights(DEFAULT_WEIGHTS))
+assert.ok(!isDefaultWeights(weights(1, 1, 0)))
+
+// the premise: the served "cumul" is the plain mean of the three others
+const bundled = (type) =>
+  Object.fromEntries(
+    parseScores(
+      readFileSync(
+        new URL(`../public/static/data/df_besoin_${type}.csv`, import.meta.url),
+        "utf8"
+      ),
+      type
+    )
+      .filter(({ besoin }) => !Number.isNaN(besoin))
+      .map(({ insee, besoin }) => [insee, besoin])
+  )
+const mean = weightedScores(
+  {
+    local: bundled("local"),
+    reseau: bundled("reseau"),
+    tourisme: bundled("tourisme"),
+  },
+  DEFAULT_WEIGHTS
+)
+
+for (const [insee, cumul] of Object.entries(bundled("cumul"))) {
+  // a few communes without local nor reseau scores are served a cumul of 0
+  if (mean[insee] === undefined) assert.equal(cumul, 0, insee)
+  else assert.ok(Math.abs(mean[insee] - cumul) < 1e-6, insee)
+}
+
+console.log("weights: ok")
