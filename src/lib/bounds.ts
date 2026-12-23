@@ -2,8 +2,8 @@ import type { CommuneGeoFeature } from "./types"
 
 export type Bounds = [[number, number], [number, number]]
 
-// [[west, south], [east, north]] of Polygon and MultiPolygon features
-export function boundsOf(features: CommuneGeoFeature[]): Bounds {
+// [[west, south], [east, north]] of a Polygon or MultiPolygon feature
+export function boundsOf({ geometry }: CommuneGeoFeature): Bounds {
   let west = Infinity
   let south = Infinity
   let east = -Infinity
@@ -23,7 +23,7 @@ export function boundsOf(features: CommuneGeoFeature[]): Bounds {
     north = Math.max(north, lat)
   }
 
-  for (const { geometry } of features) visit(geometry.coordinates)
+  visit(geometry.coordinates)
 
   return [
     [west, south],

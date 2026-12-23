@@ -88,23 +88,60 @@ const others = [
   commune("55545", "Verdun", "55", "Meuse", []),
 ]
 const index = [indexRegion(saone), indexRegion(others)]
-const names = (query, limit) =>
-  searchPlaces(index, query, limit).map(({ name }) => name)
+const nameOf = ({ name }) => name
+const names = (query) => searchPlaces(index, query).communes.map(nameOf)
+const groups = (query) =>
+  searchPlaces(index, query).departments.map((group) => [
+    group.code,
+    group.total,
+    group.communes.map(nameOf),
+    group.hidden,
+  ])
 
 assert.equal(normalize(" L’Haÿ-les-Rosés "), "l hay les roses")
-assert.deepEqual(names("71"), ["Saône-et-Loire"])
-assert.deepEqual(names("saone et loire"), ["Saône-et-Loire"])
+// a department lists its communes, in alphabetical order
+const bySaone = [["71", 2, ["Charolles", "Lugny-lès-Charolles"], 0]]
+for (const query of ["71", "saone et loire", "Saône-et-L"]) {
+  assert.deepEqual(names(query), [], query)
+  assert.deepEqual(groups(query), bySaone, query)
+}
+// but not by a word in the middle of its name
+assert.deepEqual(groups("loire"), [])
 assert.deepEqual(names("lugny les charolles"), ["Lugny-lès-Charolles"])
 assert.deepEqual(names("lhay les roses"), ["L'Haÿ-les-Roses"])
 assert.deepEqual(names("charolles"), ["Charolles", "Lugny-lès-Charolles"])
-// departments first, without the mid-word ones (Meuse) crowding out communes
-assert.deepEqual(names("eu"), ["Eure", "Eure-et-Loir", "Eu", "Évreux"])
-assert.equal(names("e", 2).length, 2)
-assert.deepEqual(names(" -' "), [])
+// communes by name first, then the departments
+assert.deepEqual(names("eu"), ["Eu", "Évreux"])
+// Eure (27) only has Évreux, already listed
+assert.deepEqual(groups("eu"), [["28", 1, ["Chartres"], 0]])
+assert.deepEqual(searchPlaces(index, " -' "), { communes: [], departments: [] })
 
-assert.deepEqual(boundsOf(saone), [
-  [4.1, 46.3],
-  [4.4, 46.5],
+const many = (code, name, count) =>
+  indexRegion(
+    Array.from({ length: count }, (_, i) =>
+      commune(`${code}${i}`, "Bourg", code, name, [])
+    )
+  )
+const big = [many("62", "Pas-de-Calais", 887), many("63", "Puy-de-Dôme", 101)]
+const sizes = (query, places = big) =>
+  searchPlaces(places, query).departments.map((group) => [
+    group.communes.length,
+    group.hidden,
+  ])
+
+assert.deepEqual(sizes("62"), [[100, 787]])
+assert.deepEqual(sizes("6"), [
+  [5, 882],
+  [5, 96],
+])
+// a commune found by its name is not listed again in its department
+const paris = indexRegion([commune("75056", "Paris", "75", "Paris", [])])
+assert.deepEqual(sizes("paris", [paris]), [])
+assert.deepEqual(sizes("75", [paris]), [[1, 0]])
+
+assert.deepEqual(boundsOf(saone[0]), [
+  [4.1, 46.4],
+  [4.3, 46.5],
 ])
 
 console.log("search and bounds: ok")

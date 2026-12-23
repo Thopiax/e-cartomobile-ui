@@ -4,7 +4,6 @@ import {
   Besoin,
   CommuneGeoFeature,
   CommuneGeoJSON,
-  CommuneGeoProps,
   CommuneRegion,
   ScoreRecord,
   ScoreType,
@@ -34,7 +33,6 @@ import {
   isDefaultWeights,
   weightedScores,
 } from "@/lib/weights"
-import { Place } from "@/lib/search"
 import { buildScoreRecord } from "@/lib/prisma"
 import REGIONS from "./regions.json"
 import {
@@ -47,6 +45,8 @@ import {
 // const Carte = dynamic(() => import("./map"), { ssr: false })
 
 const CONCURRENT_REGIONS = 4
+
+const OPEN_OVERLAYS = "[role=dialog], [role=listbox]"
 
 type Scores = Partial<Record<ScoreType, ScoreRecord>>
 
@@ -74,7 +74,7 @@ export interface CarteSectionProps {
 }
 
 export const CarteSection: React.FC<CarteSectionProps> = ({ dataDate }) => {
-  const { isMobile } = useResponsive()
+  const { isDesktop } = useResponsive()
   const [sidebarOpen, setSidebarOpen] = useState(false)
 
   const [scoreType, setScoreType] = useState<ScoreType>("cumul")
@@ -84,9 +84,7 @@ export const CarteSection: React.FC<CarteSectionProps> = ({ dataDate }) => {
   const [regions, setRegions] = useState<CommuneRegion[]>([])
   const [request, setRequest] = useState(ALL)
   const [failed, setFailed] = useState(NONE)
-  const [selectedCommune, selectCommune] = useState<
-    CommuneGeoFeature["properties"] | undefined
-  >(undefined)
+  const [selected, setSelected] = useState<CommuneGeoFeature>()
 
   const [focus, setFocus] = useState<Focus>()
 
@@ -127,27 +125,40 @@ export const CarteSection: React.FC<CarteSectionProps> = ({ dataDate }) => {
     setFailed(NONE)
   }
 
-  const handleSelectCommune = useCallback(
-    (commune: CommuneGeoProps | undefined) => {
-      selectCommune(commune)
+  // from a click on the map or from the search
+  const handleSelect = useCallback(
+    (commune: CommuneGeoFeature | undefined) => {
+      setSelected(commune)
 
-      console.debug("CarteSection: handleSelectCommune", commune)
+      // no sidebar beside the map on smaller screens
+      if (commune && !isDesktop) setSidebarOpen(true)
+    },
+    [isDesktop]
+  )
 
-      if (isMobile) {
-        setSidebarOpen(true)
+  const handleSearch = (commune: CommuneGeoFeature | undefined) => {
+    if (commune) setFocus({ bounds: boundsOf(commune), id: Date.now() })
+    handleSelect(commune)
+  }
+
+  const clearSelection = () => {
+    setSelected(undefined)
+    setSidebarOpen(false)
+  }
+
+  useEffect(() => {
+    // before anything else handles the key: when a dialog or a list is open,
+    // Escape only closes that
+    const handleKeyDown = ({ key }: KeyboardEvent) => {
+      if (key === "Escape" && !document.querySelector(OPEN_OVERLAYS)) {
+        setSelected(undefined)
       }
-    },
-    [isMobile, setSidebarOpen]
-  )
+    }
 
-  const handleSelectPlace = useCallback(
-    ({ kind, features }: Place) => {
-      setFocus({ bounds: boundsOf(features), id: Date.now() })
+    window.addEventListener("keydown", handleKeyDown, true)
 
-      if (kind === "commune") handleSelectCommune(features[0].properties)
-    },
-    [handleSelectCommune]
-  )
+    return () => window.removeEventListener("keydown", handleKeyDown, true)
+  }, [])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -208,14 +219,15 @@ export const CarteSection: React.FC<CarteSectionProps> = ({ dataDate }) => {
   return (
     <div>
       <Dialog
-        visible={sidebarOpen}
+        visible={sidebarOpen && !isDesktop}
         className="z-50 lg:hidden"
         onHide={() => setSidebarOpen(false)}
         position={"left"}
       >
         <div className="w-full pt-10">
           <Sidebar
-            selectedCommune={selectedCommune}
+            selectedCommune={selected?.properties}
+            onClear={clearSelection}
             scores={shownScores}
             customWeights={combined && customWeights}
             freshness={freshness}
@@ -229,7 +241,8 @@ export const CarteSection: React.FC<CarteSectionProps> = ({ dataDate }) => {
         {/* Sidebar component, swap this element with another sidebar if you like */}
         <div className="h-full w-full rounded-none bg-white px-2 py-4 shadow-xl">
           <Sidebar
-            selectedCommune={selectedCommune}
+            selectedCommune={selected?.properties}
+            onClear={clearSelection}
             scores={shownScores}
             customWeights={combined && customWeights}
             freshness={freshness}
@@ -280,7 +293,8 @@ export const CarteSection: React.FC<CarteSectionProps> = ({ dataDate }) => {
         <Search
           regions={regions}
           isLoadingRegions={regionsPending}
-          onSelect={handleSelectPlace}
+          selected={selected}
+          onSelect={handleSearch}
         />
       </div>
 
@@ -288,8 +302,8 @@ export const CarteSection: React.FC<CarteSectionProps> = ({ dataDate }) => {
         <Carte
           scores={shownScores[scoreType]}
           regions={regions}
-          selectCommune={handleSelectCommune}
-          selectedCommune={selectedCommune}
+          selected={selected}
+          onSelect={handleSelect}
           focus={focus}
         />
       </main>

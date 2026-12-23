@@ -1,17 +1,35 @@
 import type { CommuneGeoFeature } from "./types"
 
-export type Place = {
-  kind: "department" | "commune"
+// normalised name: with spaces between words, and without any
+type Named = { name: string; words: string; key: string }
+
+export type Place = Named & {
   code: string
-  name: string
   depCode: string
   depName: string
-  // the commune itself, or every commune of the department
-  features: CommuneGeoFeature[]
-  // normalised name: with spaces between words, and without any
-  words: string
-  key: string
+  feature: CommuneGeoFeature
 }
+
+type Department = Named & { code: string; communes: Place[] }
+
+export type RegionIndex = { communes: Place[]; departments: Department[] }
+
+export type DepartmentGroup = Pick<Department, "code" | "name"> & {
+  total: number
+  communes: Place[]
+  // communes listed neither here nor among the name matches
+  hidden: number
+}
+
+export type SearchResults = {
+  communes: Place[]
+  departments: DepartmentGroup[]
+}
+
+const MAX_COMMUNES = 8
+const MAX_PER_DEPARTMENT = 100
+// when several departments match
+const FEW_PER_DEPARTMENT = 5
 
 // lower case, no accents; hyphens, apostrophes and the like become spaces
 export const normalize = (text: string) =>
@@ -24,68 +42,57 @@ export const normalize = (text: string) =>
     .replace(/[^a-z0-9]+/g, " ")
     .trim()
 
-const toPlace = (
-  place: Pick<Place, "kind" | "code" | "name" | "depName" | "features">,
-  depCode: string
-): Place => {
-  const words = normalize(place.name)
+const named = (name: string): Named => {
+  const words = normalize(name)
 
-  return { ...place, depCode, words, key: words.replace(/ /g, "") }
+  return { name, words, key: words.replace(/ /g, "") }
 }
 
-const cache = new WeakMap<CommuneGeoFeature[], Place[]>()
+const byName = (a: Named, b: Named) => a.name.localeCompare(b.name, "fr")
+
+const cache = new WeakMap<CommuneGeoFeature[], RegionIndex>()
 
 // departments never span two regions, so each region is indexed on its own
-export function indexRegion(features: CommuneGeoFeature[]) {
+export function indexRegion(features: CommuneGeoFeature[]): RegionIndex {
   const cached = cache.get(features)
 
   if (cached) return cached
 
-  const departments = new Map<string, Place>()
-  const places: Place[] = []
+  const departments = new Map<string, Department>()
+  const communes: Place[] = []
 
   for (const feature of features) {
     const { com_code, com_name, dep_code, dep_name } = feature.properties
     const depCode = String(dep_code)
+    const commune = {
+      ...named(com_name),
+      code: com_code,
+      depCode,
+      depName: dep_name,
+      feature,
+    }
+    const department = departments.get(depCode) ?? {
+      ...named(dep_name),
+      code: depCode,
+      communes: [],
+    }
 
-    places.push(
-      toPlace(
-        {
-          kind: "commune",
-          code: com_code,
-          name: com_name,
-          depName: dep_name,
-          features: [feature],
-        },
-        depCode
-      )
-    )
-
-    const department =
-      departments.get(depCode) ??
-      toPlace(
-        {
-          kind: "department",
-          code: depCode,
-          name: dep_name,
-          depName: dep_name,
-          features: [],
-        },
-        depCode
-      )
-
-    department.features.push(feature)
+    communes.push(commune)
+    department.communes.push(commune)
     departments.set(depCode, department)
   }
 
-  places.push(...Array.from(departments.values()))
-  cache.set(features, places)
+  const index = { communes, departments: Array.from(departments.values()) }
 
-  return places
+  for (const { communes } of index.departments) communes.sort(byName)
+
+  cache.set(features, index)
+
+  return index
 }
 
 // lower is better: exact, prefix, start of a word, anywhere
-const rank = (place: Place, words: string, key: string) => {
+const rank = (place: Named, words: string, key: string) => {
   if (place.key === key) return 0
   if (place.key.startsWith(key)) return 1
   if (` ${place.words}`.includes(` ${words}`)) return 2
@@ -94,37 +101,62 @@ const rank = (place: Place, words: string, key: string) => {
   return undefined
 }
 
-export function searchPlaces(index: Place[][], query: string, limit = 8) {
+// communes by name first, then the communes of the departments that match by
+// code or by the start of their name; never the same commune twice
+export function searchPlaces(
+  index: RegionIndex[],
+  query: string
+): SearchResults {
   const words = normalize(query)
   const key = words.replace(/ /g, "")
 
-  if (!key) return []
+  if (!key) return { communes: [], departments: [] }
 
   const matches: { place: Place; rank: number }[] = []
 
-  for (const places of index) {
-    for (const place of places) {
-      const isDepartment = place.kind === "department"
-      const byCode = isDepartment && place.code.toLowerCase().startsWith(key)
-      const byName = rank(place, words, key)
-      const best = byCode ? (place.code.toLowerCase() === key ? 0 : 1) : byName
+  for (const { communes } of index) {
+    for (const place of communes) {
+      const best = rank(place, words, key)
 
-      // a department matching mid-word would only push communes out
-      if (best === undefined || (isDepartment && best === 3)) continue
-
-      matches.push({ place, rank: best })
+      if (best !== undefined) matches.push({ place, rank: best })
     }
   }
 
-  return matches
+  const communes = matches
     .sort(
       (a, b) =>
-        Number(a.place.kind === "commune") -
-          Number(b.place.kind === "commune") ||
         a.rank - b.rank ||
         a.place.key.length - b.place.key.length ||
-        a.place.name.localeCompare(b.place.name, "fr")
+        byName(a.place, b.place)
     )
-    .slice(0, limit)
+    .slice(0, MAX_COMMUNES)
     .map(({ place }) => place)
+
+  const departments = index
+    .flatMap(({ departments }) => departments)
+    .filter(
+      (department) =>
+        department.key.startsWith(key) ||
+        department.code.toLowerCase().startsWith(key)
+    )
+    .sort((a, b) => a.code.localeCompare(b.code))
+  const limit = departments.length > 1 ? FEW_PER_DEPARTMENT : MAX_PER_DEPARTMENT
+
+  return {
+    communes,
+    departments: departments
+      .map(({ code, name, communes: all }) => {
+        const others = all.filter((place) => !communes.includes(place))
+        const shown = others.slice(0, limit)
+
+        return {
+          code,
+          name,
+          total: all.length,
+          communes: shown,
+          hidden: others.length - shown.length,
+        }
+      })
+      .filter(({ communes }) => communes.length > 0),
+  }
 }

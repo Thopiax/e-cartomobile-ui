@@ -1,5 +1,6 @@
 "use client"
 
+import { useRef } from "react"
 import Image from "next/image"
 import { ChartsSection } from "../charts"
 import { isNil } from "lodash"
@@ -12,8 +13,8 @@ import ReactLoading from "react-loading"
 
 export interface SidebarProps {
   scores: Partial<Record<ScoreType, ScoreRecord>>
-  selectCommune?: (commune: CommuneGeoProps | undefined) => void
   selectedCommune?: CommuneGeoProps
+  onClear: () => void
   freshness?: string
   failedScores?: ScoreType[]
   customWeights?: Weights
@@ -202,12 +203,19 @@ export const SelectCommunePlaceholder = () => {
 export const Sidebar: React.FC<SidebarProps> = ({
   scores,
   selectedCommune,
+  onClear,
   freshness,
   failedScores,
   customWeights,
 }) => {
+  const panel = useRef<HTMLDivElement>(null)
+
   return (
-    <div className="flex h-full w-full flex-col items-center gap-2 overflow-y-scroll p-2">
+    <div
+      ref={panel}
+      tabIndex={-1}
+      className="flex h-full w-full flex-col items-center gap-2 overflow-y-scroll p-2 focus:outline-none"
+    >
       <Image
         src="/static/image/logo.png"
         width={200}
@@ -218,7 +226,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         loading="eager"
         className="mb-4"
       />
-      {!isNil(selectedCommune) ? (
+      {selectedCommune ? (
         <CommuneSidebarView
           scores={scores}
           commune={selectedCommune}
@@ -227,6 +235,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
         />
       ) : (
         <SelectCommunePlaceholder />
+      )}
+
+      {selectedCommune && (
+        <button
+          type="button"
+          className="text-sm font-semibold text-tremor-brand-emphasis hover:underline"
+          onClick={() => {
+            onClear()
+            // this button goes away: keep the keyboard focus in the panel
+            panel.current?.focus()
+          }}
+        >
+          Désélectionner
+        </button>
       )}
 
       {freshness && <Text className="w-full px-1 text-xs">{freshness}</Text>}
