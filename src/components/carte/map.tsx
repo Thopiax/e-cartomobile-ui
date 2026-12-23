@@ -1,22 +1,22 @@
 "use client"
 
-import { useCallback, useMemo } from "react"
+import { useEffect, useMemo, useState } from "react"
 
 import DeckGL from "@deck.gl/react"
-import { GeoJsonLayer } from "@deck.gl/layers"
-import { FlyToInterpolator, WebMercatorViewport } from "@deck.gl/core"
+import { GeoJsonLayer, ScatterplotLayer } from "@deck.gl/layers"
+import {
+  FlyToInterpolator,
+  Position,
+  RGBAColor,
+  WebMercatorViewport,
+} from "@deck.gl/core"
 
 import MapGl, { NavigationControl } from "react-map-gl/maplibre"
 
 import "maplibre-gl/dist/maplibre-gl.css"
-import {
-  CommuneGeoFeature,
-  CommuneGeoProps,
-  CommuneRegion,
-  ScoreRecord,
-} from "@/lib/types"
+import { CommuneGeoFeature, CommuneRegion, ScoreRecord } from "@/lib/types"
 import { getScoreColor } from "@/lib/colors"
-import type { Bounds } from "@/lib/bounds"
+import { Bounds, boundsOf } from "@/lib/bounds"
 
 // view state starts with all of France centered
 const INITIAL_VIEW_STATE = {
@@ -68,18 +68,71 @@ const viewStateFor = ({ bounds, id }: Focus) => {
   }
 }
 
+// a dark line on a wider white one stands out on every score colour
+const STROKES: { id: string; color: RGBAColor; width: number }[] = [
+  { id: "halo", color: [255, 255, 255], width: 7 },
+  { id: "line", color: [23, 45, 57], width: 3 },
+]
+
+// below this size in pixels, an outline would hide the colour of the commune:
+// a ring around it shows where it is instead
+const TINY = 36
+
+// approximate diagonal in pixels, at the latitude of France
+const sizeOf = (commune: CommuneGeoFeature, zoom: number) => {
+  const [[west, south], [east, north]] = boundsOf(commune)
+
+  return (
+    (Math.hypot(east - west, (north - south) * 1.4) * 512 * 2 ** zoom) / 360
+  )
+}
+
+const centerOf = (commune: CommuneGeoFeature): Position => {
+  const [[west, south], [east, north]] = boundsOf(commune)
+
+  return [(west + east) / 2, (south + north) / 2]
+}
+
+const layersFor = (commune: CommuneGeoFeature, isTiny: boolean) =>
+  STROKES.map(({ id, color, width }) => {
+    const stroke = {
+      filled: false,
+      stroked: true,
+      getLineColor: color,
+      getLineWidth: width,
+      lineWidthUnits: "pixels",
+    } as const
+
+    return isTiny
+      ? new ScatterplotLayer<CommuneGeoFeature>({
+          ...stroke,
+          id: `selection-ring-${id}`,
+          data: [commune],
+          getPosition: centerOf,
+          getRadius: 20,
+          radiusUnits: "pixels",
+        })
+      : new GeoJsonLayer<CommuneGeoFeature>({
+          ...stroke,
+          id: `selection-outline-${id}`,
+          data: [commune],
+          lineJointRounded: true,
+        })
+  })
+
 interface CarteProps {
   focus?: Focus
   scores?: ScoreRecord
   regions: CommuneRegion[]
-  selectedCommune?: CommuneGeoProps | undefined
-  selectCommune: (commune: CommuneGeoProps) => void
+  selected?: CommuneGeoFeature
+  onSelect: (commune: CommuneGeoFeature) => void
 }
 
 export default function Carte({
   scores,
   regions,
-  selectCommune,
+  selected,
+  onSelect,
   focus,
 }: CarteProps) {
   // deck.gl only moves when this changes: panning and zooming stay free
@@ -88,20 +141,11 @@ export default function Carte({
     [focus]
   )
 
-  // const [layers, setLayers] = useState<any[]>([])
+  // rounded up, so that zooming seldom renders
+  const [zoom, setZoom] = useState(INITIAL_VIEW_STATE.zoom)
 
-  const handleClick = useCallback(
-    (info: any) => {
-      const commune = info.object as CommuneGeoFeature
-
-      if (!commune) {
-        return
-      }
-
-      selectCommune(commune.properties)
-    },
-    [selectCommune]
-  )
+  // a move without a transition is not reported by onViewStateChange
+  useEffect(() => setZoom(Math.ceil(initialViewState.zoom)), [initialViewState])
 
   // one layer per region: `data` stays the same array, so neither a new region
   // nor new scores re-tessellate the polygons already on screen
@@ -123,13 +167,21 @@ export default function Carte({
           autoHighlight: true,
           getLineColor: [255, 255, 255, 255],
           highlightColor: [255, 255, 255, 128],
-          onClick: handleClick,
+          onClick: ({ object }: { object?: CommuneGeoFeature }) => {
+            if (object) onSelect(object)
+          },
           updateTriggers: {
             getFillColor: [scores],
           },
         })
     )
-  }, [regions, handleClick, scores])
+  }, [regions, onSelect, scores])
+
+  const isTiny = !!selected && sizeOf(selected, zoom) < TINY
+  const selectionLayers = useMemo(
+    () => (selected ? layersFor(selected, isTiny) : []),
+    [selected, isTiny]
+  )
 
   return (
     <>
@@ -139,7 +191,10 @@ export default function Carte({
         height="100%"
         initialViewState={initialViewState}
         controller={true}
-        layers={layers}
+        layers={[...layers, ...selectionLayers]}
+        onViewStateChange={({ viewState }: { viewState: { zoom: number } }) =>
+          setZoom(Math.ceil(viewState.zoom))
+        }
       >
         <MapGl
           style={{ width: "100%", height: "100%" }}

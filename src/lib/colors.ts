@@ -1,46 +1,29 @@
-import { RGBAColor } from "@deck.gl/core"
-import isNil from "lodash/isNil"
+import type { RGBAColor } from "@deck.gl/core"
 
-export function getScoreClassname(score?: number | null): string {
-  let classname = "text-gray-400"
+// Colour of each band of scores, up to and including `max`: the only source for
+// the map, the bars and the legend
+export const SCORE_BANDS: { max: number; rgb: [number, number, number] }[] = [
+  { max: 0.2, rgb: [255, 102, 102] }, // red
+  { max: 0.3, rgb: [255, 153, 51] }, // orange
+  { max: 0.5, rgb: [255, 204, 51] }, // yellow
+  { max: 0.7, rgb: [153, 204, 51] }, // green
+  { max: 0.8, rgb: [51, 153, 102] }, // blue-green
+  { max: 1, rgb: [51, 102, 204] }, // blue
+]
 
-  if (isNil(score)) {
-    return classname
-  } else if (score >= 0 && score <= 0.2) {
-    classname = "text-red-400"
-  } else if (score > 0.2 && score <= 0.3) {
-    classname = "text-orange-400"
-  } else if (score > 0.3 && score <= 0.5) {
-    classname = "text-yellow-400"
-  } else if (score > 0.5 && score <= 0.7) {
-    classname = "text-green-400"
-  } else if (score > 0.7 && score <= 0.8) {
-    classname = "text-emerald-500"
-  } else if (score > 0.8 && score <= 1) {
-    classname = "text-blue-400"
-  }
-
-  return classname
-}
+const NO_SCORE: RGBAColor = [128, 128, 128, 55]
 
 export function getScoreColor(score?: number | null, alpha = 128): RGBAColor {
-  let color: RGBAColor = [128, 128, 128, 55]
+  if (score === null || score === undefined || score < 0) return NO_SCORE
 
-  if (isNil(score)) {
-    return color
-  } else if (score >= 0 && score <= 0.2) {
-    color = [255, 102, 102, alpha] // Light Coral (Red)
-  } else if (score > 0.2 && score <= 0.3) {
-    color = [255, 153, 51, alpha] // Dark Orange (Orange)
-  } else if (score > 0.3 && score <= 0.5) {
-    color = [255, 204, 51, alpha] // Goldenrod (Yellow)
-  } else if (score > 0.5 && score <= 0.7) {
-    color = [153, 204, 51, alpha] // Olive Green (Green)
-  } else if (score > 0.7 && score <= 0.8) {
-    color = [51, 153, 102, alpha] // Sea Green (Blue-Green)
-  } else if (score > 0.8 && score <= 1) {
-    color = [51, 102, 204, alpha] // Dodger Blue (Blue)
-  }
+  const band = SCORE_BANDS.find(({ max }) => score <= max)
 
-  return color
+  return band ? [...band.rgb, alpha] : NO_SCORE
+}
+
+// the same colour for the panel, as on the map unless `alpha` is given
+export function getScoreCss(score?: number | null, alpha?: number) {
+  const [red, green, blue, opacity = 255] = getScoreColor(score, alpha)
+
+  return `rgba(${red}, ${green}, ${blue}, ${opacity / 255})`
 }

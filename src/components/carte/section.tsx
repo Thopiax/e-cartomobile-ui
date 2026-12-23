@@ -4,7 +4,6 @@ import {
   Besoin,
   CommuneGeoFeature,
   CommuneGeoJSON,
-  CommuneGeoProps,
   CommuneRegion,
   ScoreRecord,
   ScoreType,
@@ -19,9 +18,8 @@ import {
 
 import { Dialog } from "primereact/dialog"
 
-import { Sidebar } from "./sidebar"
+import { Brand, Sidebar } from "./sidebar"
 import { IoMenuOutline } from "react-icons/io5"
-import Image from "next/image"
 import { useResponsive } from "@/lib/utils"
 import ReactLoading from "react-loading"
 import { ScoreSelector } from "./scoreSelector"
@@ -34,7 +32,6 @@ import {
   isDefaultWeights,
   weightedScores,
 } from "@/lib/weights"
-import { Place } from "@/lib/search"
 import { buildScoreRecord } from "@/lib/prisma"
 import REGIONS from "./regions.json"
 import {
@@ -47,6 +44,8 @@ import {
 // const Carte = dynamic(() => import("./map"), { ssr: false })
 
 const CONCURRENT_REGIONS = 4
+
+const OPEN_OVERLAYS = "[role=dialog], [role=listbox]"
 
 type Scores = Partial<Record<ScoreType, ScoreRecord>>
 
@@ -74,7 +73,7 @@ export interface CarteSectionProps {
 }
 
 export const CarteSection: React.FC<CarteSectionProps> = ({ dataDate }) => {
-  const { isMobile } = useResponsive()
+  const { isDesktop } = useResponsive()
   const [sidebarOpen, setSidebarOpen] = useState(false)
 
   const [scoreType, setScoreType] = useState<ScoreType>("cumul")
@@ -84,9 +83,7 @@ export const CarteSection: React.FC<CarteSectionProps> = ({ dataDate }) => {
   const [regions, setRegions] = useState<CommuneRegion[]>([])
   const [request, setRequest] = useState(ALL)
   const [failed, setFailed] = useState(NONE)
-  const [selectedCommune, selectCommune] = useState<
-    CommuneGeoFeature["properties"] | undefined
-  >(undefined)
+  const [selected, setSelected] = useState<CommuneGeoFeature>()
 
   const [focus, setFocus] = useState<Focus>()
 
@@ -127,27 +124,40 @@ export const CarteSection: React.FC<CarteSectionProps> = ({ dataDate }) => {
     setFailed(NONE)
   }
 
-  const handleSelectCommune = useCallback(
-    (commune: CommuneGeoProps | undefined) => {
-      selectCommune(commune)
+  // from a click on the map or from the search
+  const handleSelect = useCallback(
+    (commune: CommuneGeoFeature | undefined) => {
+      setSelected(commune)
 
-      console.debug("CarteSection: handleSelectCommune", commune)
+      // no sidebar beside the map on smaller screens
+      if (commune && !isDesktop) setSidebarOpen(true)
+    },
+    [isDesktop]
+  )
 
-      if (isMobile) {
-        setSidebarOpen(true)
+  const handleSearch = (commune: CommuneGeoFeature | undefined) => {
+    if (commune) setFocus({ bounds: boundsOf(commune), id: Date.now() })
+    handleSelect(commune)
+  }
+
+  const clearSelection = () => {
+    setSelected(undefined)
+    setSidebarOpen(false)
+  }
+
+  useEffect(() => {
+    // before anything else handles the key: when a dialog or a list is open,
+    // Escape only closes that
+    const handleKeyDown = ({ key }: KeyboardEvent) => {
+      if (key === "Escape" && !document.querySelector(OPEN_OVERLAYS)) {
+        setSelected(undefined)
       }
-    },
-    [isMobile, setSidebarOpen]
-  )
+    }
 
-  const handleSelectPlace = useCallback(
-    ({ kind, features }: Place) => {
-      setFocus({ bounds: boundsOf(features), id: Date.now() })
+    window.addEventListener("keydown", handleKeyDown, true)
 
-      if (kind === "commune") handleSelectCommune(features[0].properties)
-    },
-    [handleSelectCommune]
-  )
+    return () => window.removeEventListener("keydown", handleKeyDown, true)
+  }, [])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -205,60 +215,47 @@ export const CarteSection: React.FC<CarteSectionProps> = ({ dataDate }) => {
 
   const freshness = freshnessLabel(sources, dataDate)
 
+  const sidebar = (
+    <Sidebar
+      selectedCommune={selected?.properties}
+      onClear={clearSelection}
+      scores={shownScores}
+      customWeights={combined && customWeights}
+      freshness={freshness}
+      failedScores={failed.scores}
+    />
+  )
+
   return (
     <div>
       <Dialog
-        visible={sidebarOpen}
-        className="z-50 lg:hidden"
+        visible={sidebarOpen && !isDesktop}
+        className="z-50 w-[min(26rem,calc(100vw-1.5rem))] lg:hidden"
+        contentClassName="flex flex-col !overflow-x-hidden"
+        header={<Brand />}
+        ariaCloseIconLabel="Fermer"
         onHide={() => setSidebarOpen(false)}
         position={"left"}
       >
-        <div className="w-full pt-10">
-          <Sidebar
-            selectedCommune={selectedCommune}
-            scores={shownScores}
-            customWeights={combined && customWeights}
-            freshness={freshness}
-            failedScores={failed.scores}
-          />
-        </div>
+        {sidebar}
       </Dialog>
 
       {/* Static sidebar for desktop */}
-      <div className="hidden md:w-80 lg:fixed lg:inset-y-0 lg:z-50 lg:flex lg:w-96 lg:flex-col">
-        {/* Sidebar component, swap this element with another sidebar if you like */}
-        <div className="h-full w-full rounded-none bg-white px-2 py-4 shadow-xl">
-          <Sidebar
-            selectedCommune={selectedCommune}
-            scores={shownScores}
-            customWeights={combined && customWeights}
-            freshness={freshness}
-            failedScores={failed.scores}
-          />
-        </div>
+      <div className="fixed inset-y-0 left-0 z-50 hidden w-96 flex-col gap-y-5 overflow-y-auto overflow-x-hidden bg-white px-6 pb-3 pt-4 shadow-xl lg:flex">
+        <Brand />
+        {sidebar}
       </div>
 
-      <div className="sticky top-0 z-50 flex items-center gap-x-6 bg-white px-4 py-4 shadow-xl sm:px-6 lg:hidden">
+      <div className="sticky top-0 z-50 flex items-center gap-x-3 bg-white px-4 py-4 shadow-xl sm:px-6 lg:hidden">
         <button
           type="button"
-          className="-m-2.5 p-2.5 text-gray-700 lg:hidden"
+          className="-m-2.5 p-2.5 text-gray-700"
           onClick={() => setSidebarOpen(true)}
         >
-          <span className="sr-only">Open sidebar</span>
+          <span className="sr-only">Ouvrir le panneau</span>
           <IoMenuOutline className="h-6 w-6" aria-hidden="true" />
         </button>
-        <div className="flex flex-1 items-center gap-x-2 text-tremor-brand-emphasis">
-          <Image
-            src="/static/image/logo.svg"
-            className="fill-current"
-            width={32}
-            height={32}
-            alt="tiny-logo"
-          />
-          <div className="flex-1 text-sm font-semibold leading-6 text-tremor-brand-emphasis">
-            E-CARTOMOBILE
-          </div>
-        </div>
+        <Brand />
       </div>
 
       <div className="absolute right-0 top-0 z-50 p-3 lg:p-4">
@@ -280,7 +277,8 @@ export const CarteSection: React.FC<CarteSectionProps> = ({ dataDate }) => {
         <Search
           regions={regions}
           isLoadingRegions={regionsPending}
-          onSelect={handleSelectPlace}
+          selected={selected}
+          onSelect={handleSearch}
         />
       </div>
 
@@ -288,8 +286,8 @@ export const CarteSection: React.FC<CarteSectionProps> = ({ dataDate }) => {
         <Carte
           scores={shownScores[scoreType]}
           regions={regions}
-          selectCommune={handleSelectCommune}
-          selectedCommune={selectedCommune}
+          selected={selected}
+          onSelect={handleSelect}
           focus={focus}
         />
       </main>

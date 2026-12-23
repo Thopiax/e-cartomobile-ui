@@ -20,7 +20,12 @@ export const ScoreSelector: React.FC<ScoreSelectorProps> = ({
 
   return (
     <div className="max-w-sm space-y-6">
-      <Select value={scoreType} onValueChange={handleSelectScoreType}>
+      <Select
+        value={scoreType}
+        onValueChange={handleSelectScoreType}
+        // leaves room for the title on phones
+        className="w-32 min-w-0 sm:w-40"
+      >
         <SelectItem value={"cumul"}>Cumulé</SelectItem>
         <SelectItem value={"local"}>Local</SelectItem>
         <SelectItem value={"reseau"}>Réseau</SelectItem>

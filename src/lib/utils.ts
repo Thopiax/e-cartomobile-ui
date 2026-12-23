@@ -1,6 +1,7 @@
 import useBreakpoint from "use-breakpoint"
 
-const BREAKPOINTS = { mobile: 0, tablet: 768, desktop: 1280 }
+// desktop is Tailwind's lg, from which the sidebar sits beside the map
+const BREAKPOINTS = { mobile: 0, tablet: 768, desktop: 1024 }
 
 export const useResponsive = () => {
   const { breakpoint } = useBreakpoint(BREAKPOINTS)
