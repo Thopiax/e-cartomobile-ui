@@ -7,16 +7,12 @@ const nextConfig = {
     "@loaders.gl/core",
     "@loaders.gl/worker-utils",
   ],
-  serverRuntimeConfig: {
-    PROJECT_ROOT: __dirname,
-  },
-  experimental: {
-    esmExternals: "loose", // 'loose' allows to load @deck.gl/layers
-  },
-  webpack: (config, { isServer }) => {
+  webpack: (config) => {
+    // The App Router always runs React 19, whose internals Headless UI 1.x reads
+    // (behind a guard) for its tabs: warn instead of failing the build
     config.module.rules.push({
-      test: /\.geojson$/,
-      use: ["json-loader"],
+      test: /@headlessui[\\/]react[\\/]/,
+      parser: { importExportsPresence: "warn" },
     })
 
     // Fixes warning Critical dependency: the request of a dependency is an expression
