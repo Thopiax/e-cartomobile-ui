@@ -5,8 +5,8 @@ import Image from "next/image"
 import { ChartsSection } from "../charts"
 import { isNil } from "lodash"
 import { CommuneGeoProps, ScoreRecord, ScoreType } from "@/lib/types"
-import { Card, Divider, Text, Metric, Subtitle, Title } from "@tremor/react"
-import { getScoreClassname } from "@/lib/colors"
+import { Title } from "@tremor/react"
+import { SCORE_BANDS, getScoreCss } from "@/lib/colors"
 import { Weights } from "@/lib/weights"
 import { describeWeights } from "./weights"
 import ReactLoading from "react-loading"
@@ -20,6 +20,41 @@ export interface SidebarProps {
   customWeights?: Weights
 }
 
+const COMPONENTS: { type: ScoreType; label: string; text: string }[] = [
+  {
+    type: "local",
+    label: "Besoin Local",
+    text: "À destination des habitants de la commune",
+  },
+  {
+    type: "reseau",
+    label: "Besoin Réseau",
+    text: "À destination des gens qui passent par la commune",
+  },
+  {
+    type: "tourisme",
+    label: "Besoin Tourisme",
+    text: "À destination des touristes",
+  },
+]
+
+const LINKS = [
+  {
+    label: "Méthodologie",
+    href: "https://dataforgood.notion.site/Description-de-la-m-thode-de-calcul-des-besoins-4bc7690c593a4f899dda99485df511b9?pvs=4",
+  },
+  {
+    label: "Code source (UI)",
+    href: "https://github.com/Thopiax/batch11_e_cartomobile_ui",
+  },
+  {
+    label: "Code source (Data)",
+    href: "https://github.com/dataforgoodfr/batch11_e_cartomobile",
+  },
+  { label: "Data For Good", href: "https://www.dataforgood.fr/" },
+  { label: "Latitudes", href: "https://www.latitudes.cc/" },
+]
+
 export const ChiffresGlobauxView = () => {
   return (
     <div className="flex w-full flex-col gap-y-2">
@@ -29,95 +64,106 @@ export const ChiffresGlobauxView = () => {
   )
 }
 
-export const LinksView = () => {
-  return (
-    <div className="flex w-full flex-col gap-y-2">
-      <div className="flex flex-col gap-y-2 text-sm font-semibold text-gray-500 text-opacity-80">
-        <a
-          href="https://dataforgood.notion.site/Description-de-la-m-thode-de-calcul-des-besoins-4bc7690c593a4f899dda99485df511b9?pvs=4"
-          target="_blank"
-          rel="noreferrer"
-          className="hover:underline"
-        >
-          Méthodologie
-        </a>
+export const Brand = () => (
+  <div className="flex items-center gap-x-2 text-sm font-semibold leading-6 text-tremor-brand-emphasis">
+    <Image src="/static/image/logo.svg" width={32} height={32} alt="" />
+    E-CARTOMOBILE
+  </div>
+)
 
-        <a
-          href="https://github.com/Thopiax/batch11_e_cartomobile_ui"
-          target="_blank"
-          rel="noreferrer"
-          className="hover:underline"
-        >
-          Code source (UI)
-        </a>
+export const LinksView = () => (
+  <nav aria-label="Liens" className="flex flex-wrap gap-x-4">
+    {LINKS.map(({ label, href }) => (
+      <a
+        key={href}
+        href={href}
+        target="_blank"
+        rel="noreferrer"
+        className="rounded-sm py-1 underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-tremor-brand-emphasis"
+      >
+        {label}
+      </a>
+    ))}
+  </nav>
+)
 
-        <a
-          href="https://github.com/dataforgoodfr/batch11_e_cartomobile"
-          target="_blank"
-          rel="noreferrer"
-          className="hover:underline"
-        >
-          Code source (Data)
-        </a>
-
-        <a
-          href="https://www.dataforgood.fr/"
-          target="_blank"
-          rel="noreferrer"
-          className="hover:underline"
-        >
-          Data For Good
-        </a>
-
-        <a
-          href="https://www.latitudes.cc/"
-          target="_blank"
-          rel="noreferrer"
-          className="hover:underline"
-        >
-          Latitudes
-        </a>
-      </div>
-    </div>
-  )
-}
+const formatScore = (score: number) =>
+  `${new Intl.NumberFormat("fr-FR", {
+    maximumFractionDigits: 1,
+    minimumFractionDigits: 1,
+  }).format(score * 100)}%`
 
 export const CommuneScore = ({
   score,
   isAvailable,
   label,
   text,
+  isMain = false,
 }: {
   score?: number
   isAvailable: boolean
   label: string
-  text?: string
+  text: string
+  isMain?: boolean
 }) => {
-  // 2 decimal places
-
-  const formattedScore = isNil(score)
-    ? "-"
-    : `${new Intl.NumberFormat("fr-FR", {
-        maximumFractionDigits: 1,
-        minimumFractionDigits: 1,
-      }).format(score * 100)}%`
+  const value = isNil(score) ? (
+    <>
+      <span aria-hidden="true">-</span>
+      <span className="sr-only">non disponible</span>
+    </>
+  ) : (
+    formatScore(score)
+  )
+  const spinnerSize = isMain ? 32 : 20
 
   return (
-    <div className="flex flex-col items-start justify-start gap-y-2 py-1">
-      <Subtitle>{label}</Subtitle>
+    <div>
+      <div
+        className={
+          isMain ? "" : "flex h-5 items-center justify-between text-sm"
+        }
+      >
+        <p className="text-sm font-medium text-gray-700">{label}</p>
+        <div
+          className={`font-semibold tabular-nums text-gray-900 ${
+            isMain ? "flex h-11 items-center text-4xl tracking-tight" : ""
+          }`}
+        >
+          {isAvailable ? (
+            value
+          ) : (
+            <>
+              <ReactLoading
+                type="spinningBubbles"
+                color={"gray"}
+                height={spinnerSize}
+                width={spinnerSize}
+              />
+              <span className="sr-only">Chargement</span>
+            </>
+          )}
+        </div>
+      </div>
 
-      {isAvailable ? (
-        <Metric className={getScoreClassname(score)}>{formattedScore}</Metric>
-      ) : (
-        <ReactLoading
-          type="spinningBubbles"
-          color={"gray"}
-          height={32}
-          width={32}
-        />
-      )}
+      {/* same 0 to 100 scale as the legend; the value is written above */}
+      <div
+        aria-hidden="true"
+        className={`mt-1 overflow-hidden rounded-full bg-gray-200 ${
+          isMain ? "h-2.5" : "h-1.5"
+        }`}
+      >
+        {!isNil(score) && (
+          <div
+            className="h-full"
+            style={{
+              width: `${score * 100}%`,
+              backgroundColor: getScoreCss(score, 255),
+            }}
+          />
+        )}
+      </div>
 
-      <Text className="text-sm text-opacity-80">{text}</Text>
+      <p className="mt-1 text-xs text-gray-600">{text}</p>
     </div>
   )
 }
@@ -133,72 +179,94 @@ export const CommuneSidebarView = ({
   failedScores?: ScoreType[]
   customWeights?: Weights
 }) => {
-  // a failed score shows "-" rather than a spinner that never stops
-  const isAvailable = (type: ScoreType) =>
-    !!scores[type] || failedScores.includes(type)
-
-  const besoinLocal = scores.local?.[commune.com_code]
-  const besoinReseau = scores.reseau?.[commune.com_code]
-  const besoinTourisme = scores.tourisme?.[commune.com_code]
-  const besoinCumul = scores.cumul?.[commune.com_code]
+  const propsFor = (type: ScoreType) => ({
+    score: scores[type]?.[commune.com_code],
+    // a failed score shows "-" rather than a spinner that never stops
+    isAvailable: !!scores[type] || failedScores.includes(type),
+  })
 
   return (
-    <Card>
-      <Title>{commune.com_name}</Title>
-      <Subtitle>
-        {commune.dep_name}, {commune.reg_name}
-      </Subtitle>
+    <>
+      <div>
+        <CommuneScore
+          {...propsFor("cumul")}
+          isMain
+          label="Besoin Cumulé"
+          text="Un score global pour la commune basé sur les 3 scores suivants"
+        />
+        {customWeights && (
+          <p className="mt-1 text-xs font-semibold text-tremor-brand-emphasis">
+            Pondération personnalisée : {describeWeights(customWeights)}
+          </p>
+        )}
+      </div>
 
-      <Divider />
-      <CommuneScore
-        score={besoinCumul}
-        isAvailable={isAvailable("cumul")}
-        label="Besoin Cumulé"
-        text={"Un score global pour la commune basé sur les 3 scores suivants"}
-      />
-      {customWeights && (
-        <Text className="text-xs font-semibold text-tremor-brand-emphasis">
-          Pondération personnalisée : {describeWeights(customWeights)}
-        </Text>
-      )}
-
-      <Divider />
-      <CommuneScore
-        score={besoinLocal}
-        isAvailable={isAvailable("local")}
-        label="Besoin Local"
-        text={"A destination des habitants de la commune"}
-      />
-
-      <Divider />
-      <CommuneScore
-        score={besoinReseau}
-        isAvailable={isAvailable("reseau")}
-        label="Besoin Reseau"
-        text={"A destination des gens qui passent par la commune"}
-      />
-
-      <Divider />
-      <CommuneScore
-        score={besoinTourisme}
-        isAvailable={isAvailable("tourisme")}
-        label="Besoin Tourisme"
-        text={"A destination des touristes"}
-      />
-    </Card>
+      <div className="flex flex-col gap-y-4">
+        {COMPONENTS.map(({ type, label, text }) => (
+          <CommuneScore
+            key={type}
+            {...propsFor(type)}
+            label={label}
+            text={text}
+          />
+        ))}
+      </div>
+    </>
   )
 }
 
-export const SelectCommunePlaceholder = () => {
-  return (
-    <Card>
-      <Title>Sélectionnez une commune</Title>
-      <Text className="text-sm text-opacity-80">
-        Cliquez sur une commune pour afficher ses informations
-      </Text>
-    </Card>
-  )
-}
+const RANGES = SCORE_BANDS.map(({ max }, index) => ({
+  from: (SCORE_BANDS[index - 1]?.max ?? 0) * 100,
+  to: max * 100,
+  color: getScoreCss(max),
+}))
+
+// drawn to scale, so that it lines up with the bars above it
+export const Legend = () => (
+  <section aria-label="Légende">
+    <p className="text-xs font-medium text-gray-700">
+      Couleurs de la carte, score en %
+    </p>
+
+    <p className="sr-only">
+      Une couleur par tranche :{" "}
+      {RANGES.map(({ from, to }) => `${from} à ${to} %`).join(", ")}.
+    </p>
+    <div aria-hidden="true">
+      <div className="mt-2 flex h-3 gap-px overflow-hidden rounded-sm">
+        {RANGES.map(({ from, to, color }) => (
+          <div
+            key={to}
+            style={{ width: `${to - from}%`, backgroundColor: color }}
+          />
+        ))}
+      </div>
+      <div className="relative mt-1 h-4 text-xs tabular-nums text-gray-600">
+        <span className="absolute left-0">0</span>
+        {RANGES.map(({ to }) => (
+          <span
+            key={to}
+            className={`absolute ${
+              to === 100 ? "-translate-x-full" : "-translate-x-1/2"
+            }`}
+            style={{ left: `${to}%` }}
+          >
+            {to}
+          </span>
+        ))}
+      </div>
+    </div>
+
+    <p className="mt-2 flex items-center gap-x-2 text-xs text-gray-600">
+      <span
+        aria-hidden="true"
+        className="h-3 w-5 rounded-sm"
+        style={{ backgroundColor: getScoreCss() }}
+      />
+      Aucune donnée
+    </p>
+  </section>
+)
 
 export const Sidebar: React.FC<SidebarProps> = ({
   scores,
@@ -214,48 +282,49 @@ export const Sidebar: React.FC<SidebarProps> = ({
     <div
       ref={panel}
       tabIndex={-1}
-      className="flex h-full w-full flex-col items-center gap-2 overflow-y-scroll p-2 focus:outline-none"
+      className="flex w-full flex-1 flex-col gap-y-6 focus:outline-none"
     >
-      <Image
-        src="/static/image/logo.png"
-        width={200}
-        height={200}
-        alt={"logo"}
-        priority
-        placeholder="empty"
-        loading="eager"
-        className="mb-4"
-      />
-      {selectedCommune ? (
+      <div>
+        <div className="flex items-baseline justify-between gap-x-4">
+          <h2 className="min-w-0 break-words text-xl font-semibold leading-7 text-gray-900">
+            {selectedCommune?.com_name ?? "Sélectionnez une commune"}
+          </h2>
+          {selectedCommune && (
+            <button
+              type="button"
+              className="shrink-0 rounded-sm text-xs font-semibold text-tremor-brand-emphasis underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tremor-brand-emphasis"
+              onClick={() => {
+                onClear()
+                // this button goes away: keep the keyboard focus in the panel
+                panel.current?.focus()
+              }}
+            >
+              Désélectionner
+            </button>
+          )}
+        </div>
+        <p className="mt-0.5 text-sm text-gray-600">
+          {selectedCommune
+            ? `${selectedCommune.dep_name}, ${selectedCommune.reg_name}`
+            : "Recherchez une commune par son nom ou son département, ou cliquez sur la carte pour afficher ses informations."}
+        </p>
+      </div>
+
+      {selectedCommune && (
         <CommuneSidebarView
           scores={scores}
           commune={selectedCommune}
           failedScores={failedScores}
           customWeights={customWeights}
         />
-      ) : (
-        <SelectCommunePlaceholder />
       )}
 
-      {selectedCommune && (
-        <button
-          type="button"
-          className="text-sm font-semibold text-tremor-brand-emphasis hover:underline"
-          onClick={() => {
-            onClear()
-            // this button goes away: keep the keyboard focus in the panel
-            panel.current?.focus()
-          }}
-        >
-          Désélectionner
-        </button>
-      )}
+      <Legend />
 
-      {freshness && <Text className="w-full px-1 text-xs">{freshness}</Text>}
-
-      <Divider />
-      <Divider />
-      <LinksView />
+      <footer className="mt-auto border-t border-gray-200 pt-3 text-xs text-gray-600">
+        {freshness && <p className="mb-1">{freshness}</p>}
+        <LinksView />
+      </footer>
     </div>
   )
 }

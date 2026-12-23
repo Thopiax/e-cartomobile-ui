@@ -18,9 +18,8 @@ import {
 
 import { Dialog } from "primereact/dialog"
 
-import { Sidebar } from "./sidebar"
+import { Brand, Sidebar } from "./sidebar"
 import { IoMenuOutline } from "react-icons/io5"
-import Image from "next/image"
 import { useResponsive } from "@/lib/utils"
 import ReactLoading from "react-loading"
 import { ScoreSelector } from "./scoreSelector"
@@ -216,62 +215,47 @@ export const CarteSection: React.FC<CarteSectionProps> = ({ dataDate }) => {
 
   const freshness = freshnessLabel(sources, dataDate)
 
+  const sidebar = (
+    <Sidebar
+      selectedCommune={selected?.properties}
+      onClear={clearSelection}
+      scores={shownScores}
+      customWeights={combined && customWeights}
+      freshness={freshness}
+      failedScores={failed.scores}
+    />
+  )
+
   return (
     <div>
       <Dialog
         visible={sidebarOpen && !isDesktop}
-        className="z-50 lg:hidden"
+        className="z-50 w-[min(26rem,calc(100vw-1.5rem))] lg:hidden"
+        contentClassName="flex flex-col !overflow-x-hidden"
+        header={<Brand />}
+        ariaCloseIconLabel="Fermer"
         onHide={() => setSidebarOpen(false)}
         position={"left"}
       >
-        <div className="w-full pt-10">
-          <Sidebar
-            selectedCommune={selected?.properties}
-            onClear={clearSelection}
-            scores={shownScores}
-            customWeights={combined && customWeights}
-            freshness={freshness}
-            failedScores={failed.scores}
-          />
-        </div>
+        {sidebar}
       </Dialog>
 
       {/* Static sidebar for desktop */}
-      <div className="hidden md:w-80 lg:fixed lg:inset-y-0 lg:z-50 lg:flex lg:w-96 lg:flex-col">
-        {/* Sidebar component, swap this element with another sidebar if you like */}
-        <div className="h-full w-full rounded-none bg-white px-2 py-4 shadow-xl">
-          <Sidebar
-            selectedCommune={selected?.properties}
-            onClear={clearSelection}
-            scores={shownScores}
-            customWeights={combined && customWeights}
-            freshness={freshness}
-            failedScores={failed.scores}
-          />
-        </div>
+      <div className="fixed inset-y-0 left-0 z-50 hidden w-96 flex-col gap-y-5 overflow-y-auto overflow-x-hidden bg-white px-6 pb-3 pt-4 shadow-xl lg:flex">
+        <Brand />
+        {sidebar}
       </div>
 
-      <div className="sticky top-0 z-50 flex items-center gap-x-6 bg-white px-4 py-4 shadow-xl sm:px-6 lg:hidden">
+      <div className="sticky top-0 z-50 flex items-center gap-x-3 bg-white px-4 py-4 shadow-xl sm:px-6 lg:hidden">
         <button
           type="button"
-          className="-m-2.5 p-2.5 text-gray-700 lg:hidden"
+          className="-m-2.5 p-2.5 text-gray-700"
           onClick={() => setSidebarOpen(true)}
         >
-          <span className="sr-only">Open sidebar</span>
+          <span className="sr-only">Ouvrir le panneau</span>
           <IoMenuOutline className="h-6 w-6" aria-hidden="true" />
         </button>
-        <div className="flex flex-1 items-center gap-x-2 text-tremor-brand-emphasis">
-          <Image
-            src="/static/image/logo.svg"
-            className="fill-current"
-            width={32}
-            height={32}
-            alt="tiny-logo"
-          />
-          <div className="flex-1 text-sm font-semibold leading-6 text-tremor-brand-emphasis">
-            E-CARTOMOBILE
-          </div>
-        </div>
+        <Brand />
       </div>
 
       <div className="absolute right-0 top-0 z-50 p-3 lg:p-4">

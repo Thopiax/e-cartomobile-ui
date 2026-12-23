@@ -5,6 +5,7 @@ import {
   freshnessLabel,
   parseCommitDate,
 } from "../src/lib/freshness.ts"
+import { SCORE_BANDS, getScoreColor, getScoreCss } from "../src/lib/colors.ts"
 import { boundsOf } from "../src/lib/bounds.ts"
 import { indexRegion, normalize, searchPlaces } from "../src/lib/search.ts"
 import {
@@ -189,3 +190,30 @@ for (const [insee, cumul] of Object.entries(bundled("cumul"))) {
 }
 
 console.log("weights: ok")
+
+const rgba = (score) => getScoreColor(score).join()
+const none = "128,128,128,55"
+
+// a threshold belongs to the band below it
+for (const [score, color] of [
+  [0, "255,102,102,128"],
+  [0.2, "255,102,102,128"],
+  [0.2001, "255,153,51,128"],
+  [0.3, "255,153,51,128"],
+  [0.5, "255,204,51,128"],
+  [0.7, "153,204,51,128"],
+  [0.8, "51,153,102,128"],
+  [0.8001, "51,102,204,128"],
+  [1, "51,102,204,128"],
+  [1.1, none],
+  [-0.1, none],
+  [NaN, none],
+  [null, none],
+  [undefined, none],
+]) {
+  assert.equal(rgba(score), color, String(score))
+}
+assert.equal(SCORE_BANDS.length, 6)
+assert.equal(getScoreCss(0.1, 255), "rgba(255, 102, 102, 1)")
+
+console.log("colours: ok")
