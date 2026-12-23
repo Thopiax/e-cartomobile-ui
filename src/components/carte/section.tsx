@@ -22,6 +22,12 @@ import { ScoreSelector } from "./scoreSelector"
 import Carte from "./map"
 import { buildScoreRecord } from "@/lib/prisma"
 import REGIONS from "./regions.json"
+import {
+  SOURCE_HEADER,
+  ScoreSource,
+  ScoreSources,
+  freshnessLabel,
+} from "@/lib/freshness"
 
 // const Carte = dynamic(() => import("./map"), { ssr: false })
 
@@ -34,18 +40,22 @@ const fetchJSON = async <T,>(url: string, signal: AbortSignal) => {
 
   if (!response.ok) throw new Error(`HTTP ${response.status} for ${url}`)
 
-  return (await response.json()) as T
+  const source = response.headers.get(SOURCE_HEADER) as ScoreSource | null
+
+  return { data: (await response.json()) as T, source }
 }
 
-// eslint-disable-next-line @typescript-eslint/no-empty-interface
-export interface CarteSectionProps {}
+export interface CarteSectionProps {
+  dataDate?: string
+}
 
-export const CarteSection: React.FC<CarteSectionProps> = ({}) => {
+export const CarteSection: React.FC<CarteSectionProps> = ({ dataDate }) => {
   const { isMobile } = useResponsive()
   const [sidebarOpen, setSidebarOpen] = useState(false)
 
   const [scoreType, setScoreType] = useState<ScoreType>("cumul")
   const [scores, setScores] = useState<Scores>({})
+  const [sources, setSources] = useState<ScoreSources>({})
 
   const [regions, setRegions] = useState<CommuneRegion[]>([])
   const [pendingRegions, setPendingRegions] = useState(REGIONS.length)
@@ -75,7 +85,12 @@ export const CarteSection: React.FC<CarteSectionProps> = ({}) => {
     // a failed score ends up empty, so that nothing waits for it forever
     const loadScores = async (type: ScoreType) => {
       const record = await fetchJSON<Besoin[]>(`/api/scores/${type}`, signal)
-        .then(buildScoreRecord)
+        .then(({ data, source }) => {
+          if (source && !signal.aborted) {
+            setSources((sources) => ({ ...sources, [type]: source }))
+          }
+          return buildScoreRecord(data)
+        })
         .catch((err): ScoreRecord => {
           if (!signal.aborted) console.error(err)
           return {}
@@ -91,11 +106,11 @@ export const CarteSection: React.FC<CarteSectionProps> = ({}) => {
     const loadRegions = async () => {
       for (let id = queue.shift(); id && !signal.aborted; id = queue.shift()) {
         try {
-          const { features } = await fetchJSON<CommuneGeoJSON>(
+          const { data } = await fetchJSON<CommuneGeoJSON>(
             `/static/data/communes/${id}.json`,
             signal
           )
-          const region = { id, features }
+          const region = { id, features: data.features }
 
           setRegions((regions) => [...regions, region])
         } catch (err) {
@@ -121,6 +136,8 @@ export const CarteSection: React.FC<CarteSectionProps> = ({}) => {
     return () => controller.abort()
   }, [])
 
+  const freshness = freshnessLabel(sources, dataDate)
+
   return (
     <div>
       <Dialog
@@ -130,7 +147,11 @@ export const CarteSection: React.FC<CarteSectionProps> = ({}) => {
         position={"left"}
       >
         <div className="w-full pt-10">
-          <Sidebar selectedCommune={selectedCommune} scores={scores} />
+          <Sidebar
+            selectedCommune={selectedCommune}
+            scores={scores}
+            freshness={freshness}
+          />
         </div>
       </Dialog>
 
@@ -138,7 +159,11 @@ export const CarteSection: React.FC<CarteSectionProps> = ({}) => {
       <div className="hidden md:w-80 lg:fixed lg:inset-y-0 lg:z-50 lg:flex lg:w-96 lg:flex-col">
         {/* Sidebar component, swap this element with another sidebar if you like */}
         <div className="h-full w-full rounded-none bg-white px-2 py-4 shadow-xl">
-          <Sidebar selectedCommune={selectedCommune} scores={scores} />
+          <Sidebar
+            selectedCommune={selectedCommune}
+            scores={scores}
+            freshness={freshness}
+          />
         </div>
       </div>
 

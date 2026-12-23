@@ -12,6 +12,7 @@ export interface SidebarProps {
   scores: Partial<Record<ScoreType, ScoreRecord>>
   selectCommune?: (commune: CommuneGeoProps | undefined) => void
   selectedCommune?: CommuneGeoProps
+  freshness?: string
 }
 
 export const ChiffresGlobauxView = () => {
@@ -184,6 +185,7 @@ export const SelectCommunePlaceholder = () => {
 export const Sidebar: React.FC<SidebarProps> = ({
   scores,
   selectedCommune,
+  freshness,
 }) => {
   return (
     <div className="flex h-full w-full flex-col items-center gap-2 overflow-y-scroll p-2">
@@ -202,6 +204,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
       ) : (
         <SelectCommunePlaceholder />
       )}
+
+      {freshness && <Text className="w-full px-1 text-xs">{freshness}</Text>}
 
       <Divider />
       <Divider />
