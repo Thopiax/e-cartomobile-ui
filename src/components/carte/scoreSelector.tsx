@@ -4,7 +4,6 @@ import { useCallback } from "react"
 
 export interface ScoreSelectorProps {
   scoreType: ScoreType
-  scoresAvailable: ScoreType[]
   setScoreType: (type: ScoreType) => void
 }
 

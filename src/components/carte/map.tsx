@@ -1,6 +1,5 @@
 "use client"
 
-import { get, isNil } from "lodash"
 import { useCallback, useMemo } from "react"
 
 import DeckGL from "@deck.gl/react"
@@ -10,7 +9,12 @@ import MapGl, { NavigationControl } from "react-map-gl"
 import maplibregl from "maplibre-gl"
 
 import "maplibre-gl/dist/maplibre-gl.css"
-import { CommuneGeoFeature, CommuneGeoProps, ScoreType } from "@/lib/types"
+import {
+  CommuneGeoFeature,
+  CommuneGeoProps,
+  CommuneRegion,
+  ScoreRecord,
+} from "@/lib/types"
 import { getScoreColor } from "@/lib/colors"
 
 // view state starts with all of France centered
@@ -23,17 +27,13 @@ const INITIAL_VIEW_STATE = {
 }
 
 interface CarteProps {
-  scoreType: ScoreType
-  communes?: CommuneGeoFeature[]
+  scores?: ScoreRecord
+  regions: CommuneRegion[]
   selectedCommune?: CommuneGeoProps | undefined
   selectCommune: (commune: CommuneGeoProps) => void
 }
 
-export default function Carte({
-  scoreType,
-  communes,
-  selectCommune,
-}: CarteProps) {
+export default function Carte({ scores, regions, selectCommune }: CarteProps) {
   // const [layers, setLayers] = useState<any[]>([])
 
   const handleClick = useCallback(
@@ -49,37 +49,33 @@ export default function Carte({
     [selectCommune]
   )
 
+  // one layer per region: `data` stays the same array, so neither a new region
+  // nor new scores re-tessellate the polygons already on screen
   const layers = useMemo(() => {
-    if (isNil(communes) || communes?.length === 0) {
-      return []
-    }
+    const getFillColor = (feature: CommuneGeoFeature) =>
+      getScoreColor(scores?.[feature.properties.com_code])
 
-    const getFillColor = (feature: CommuneGeoFeature) => {
-      const score = get(feature, `properties.scores.${scoreType}`, undefined)
-
-      return getScoreColor(score)
-    }
-
-    return [
-      new GeoJsonLayer<CommuneGeoFeature>({
-        id: "geojson-layer",
-        data: communes,
-        opacity: 0.8,
-        pickable: true,
-        filled: true,
-        stroked: true,
-        getFillColor,
-        getLineWidth: 50,
-        autoHighlight: true,
-        getLineColor: [255, 255, 255, 255],
-        highlightColor: [255, 255, 255, 128],
-        onClick: handleClick,
-        updateTriggers: {
-          getFillColor: [scoreType],
-        },
-      }),
-    ]
-  }, [communes, handleClick, scoreType])
+    return regions.map(
+      ({ id, features }) =>
+        new GeoJsonLayer<CommuneGeoFeature>({
+          id: `communes-${id}`,
+          data: features,
+          opacity: 0.8,
+          pickable: true,
+          filled: true,
+          stroked: true,
+          getFillColor,
+          getLineWidth: 50,
+          autoHighlight: true,
+          getLineColor: [255, 255, 255, 255],
+          highlightColor: [255, 255, 255, 128],
+          onClick: handleClick,
+          updateTriggers: {
+            getFillColor: [scores],
+          },
+        })
+    )
+  }, [regions, handleClick, scores])
 
   return (
     <>

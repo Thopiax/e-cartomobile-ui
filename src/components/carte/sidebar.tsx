@@ -3,13 +3,13 @@
 import Image from "next/image"
 import { ChartsSection } from "../charts"
 import { isNil } from "lodash"
-import { CommuneGeoProps, ScoreType } from "@/lib/types"
+import { CommuneGeoProps, ScoreRecord, ScoreType } from "@/lib/types"
 import { Card, Divider, Text, Metric, Subtitle, Title } from "@tremor/react"
 import { getScoreClassname } from "@/lib/colors"
 import ReactLoading from "react-loading"
 
 export interface SidebarProps {
-  scoresAvailable: ScoreType[]
+  scores: Partial<Record<ScoreType, ScoreRecord>>
   selectCommune?: (commune: CommuneGeoProps | undefined) => void
   selectedCommune?: CommuneGeoProps
 }
@@ -118,15 +118,15 @@ export const CommuneScore = ({
 
 export const CommuneSidebarView = ({
   commune,
-  scoresAvailable,
+  scores,
 }: {
   commune: CommuneGeoProps
-  scoresAvailable: ScoreType[]
+  scores: SidebarProps["scores"]
 }) => {
-  const besoinLocal = commune.scores?.local
-  const besoinReseau = commune.scores?.reseau
-  const besoinTourisme = commune.scores?.tourisme
-  const besoinCumul = commune.scores?.cumul
+  const besoinLocal = scores.local?.[commune.com_code]
+  const besoinReseau = scores.reseau?.[commune.com_code]
+  const besoinTourisme = scores.tourisme?.[commune.com_code]
+  const besoinCumul = scores.cumul?.[commune.com_code]
 
   return (
     <Card>
@@ -138,7 +138,7 @@ export const CommuneSidebarView = ({
       <Divider />
       <CommuneScore
         score={besoinCumul}
-        isAvailable={scoresAvailable.includes("cumul")}
+        isAvailable={!!scores.cumul}
         label="Besoin Cumulé"
         text={"Un score global pour la commune basé sur les 3 scores suivants"}
       />
@@ -146,7 +146,7 @@ export const CommuneSidebarView = ({
       <Divider />
       <CommuneScore
         score={besoinLocal}
-        isAvailable={scoresAvailable.includes("local")}
+        isAvailable={!!scores.local}
         label="Besoin Local"
         text={"A destination des habitants de la commune"}
       />
@@ -154,7 +154,7 @@ export const CommuneSidebarView = ({
       <Divider />
       <CommuneScore
         score={besoinReseau}
-        isAvailable={scoresAvailable.includes("reseau")}
+        isAvailable={!!scores.reseau}
         label="Besoin Reseau"
         text={"A destination des gens qui passent par la commune"}
       />
@@ -162,7 +162,7 @@ export const CommuneSidebarView = ({
       <Divider />
       <CommuneScore
         score={besoinTourisme}
-        isAvailable={scoresAvailable.includes("tourisme")}
+        isAvailable={!!scores.tourisme}
         label="Besoin Tourisme"
         text={"A destination des touristes"}
       />
@@ -182,7 +182,7 @@ export const SelectCommunePlaceholder = () => {
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
-  scoresAvailable,
+  scores,
   selectedCommune,
 }) => {
   return (
@@ -198,10 +198,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         className="mb-4"
       />
       {!isNil(selectedCommune) ? (
-        <CommuneSidebarView
-          scoresAvailable={scoresAvailable}
-          commune={selectedCommune}
-        />
+        <CommuneSidebarView scores={scores} commune={selectedCommune} />
       ) : (
         <SelectCommunePlaceholder />
       )}

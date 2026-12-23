@@ -25,8 +25,11 @@ export type CommuneGeoProps = {
   dep_name: string
   reg_code: number
   reg_name: string
+}
 
-  scores: { [key in ScoreType]?: number }
+export type CommuneRegion = {
+  id: string
+  features: CommuneGeoFeature[]
 }
 
 export type ScoredCommune = {
